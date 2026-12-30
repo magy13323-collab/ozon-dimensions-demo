@@ -1563,6 +1563,7 @@ body.marketplace-ozon .topbar .nav-sections>summary{font-size:13px;padding-inlin
 }
 @media(min-width:900px){#main-content .queue-tools:not([open])>summary{display:list-item;cursor:pointer;padding:10px 0}}
 #main-content .nav9 a,#main-content .detail-section-heading a{color:var(--ui-info)}
+#main-content .nav9 a[aria-disabled="true"]{color:#626b76;text-decoration:none;cursor:default}
 .section10{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px}
 #main-content .section10 h1{margin:0}
 #main-content .section10 a,.records a{color:var(--ui-info);font-weight:600}
@@ -2052,6 +2053,18 @@ function matches(p,k){
  case 'photo_request':case 'need_photos_or_remeasurement':return p.stage==='retake'||p.stage==='photos'||p.needPhoto||p.decision?.value==='photos';
  default:return true}
 }
+function queueItems(){
+ const g=filters;
+ const list=db.items.filter(p=>matches(p,filter)&&matches(p,g.status)&&(!g.account||g.account==p.shop)&&(!g.article||(p.code+' '+products[p.kind]).toLowerCase().includes(g.article.trim().toLowerCase()))&&(!g.ozon_id||[p.sku,p.sku+2500000].some(x=>String(x).includes(g.ozon_id.trim())))&&(!g.final_status||p.stage===g.final_status)&&(!g.next_action||p.stage===g.next_action)&&(!g.manager_decision||p.decision?.value===g.manager_decision)&&(!g.photo_status||(p.count===4?'ok':'missing')===g.photo_status)&&g.internal_dimensions_status!=='missing'&&(!g.only_unreviewed||!p.decision));
+ if(order)list.sort((a,b)=>order===2?Number(b.stage==='refusal')-Number(a.stage==='refusal'):order*(Math.abs(diff(b))-Math.abs(diff(a))));
+ return list
+}
+function neighbor(step){
+ const list=view===0?queueItems():db.items;
+ const index=list.findIndex(p=>p.id===active);
+ if(index<0||list.length<2)return;
+ return list[(index+step+list.length)%list.length]
+}
 function queue(){
  const form=$('.queue-filters'),f=form.elements;
  if(!form.dataset.setup){
@@ -2068,8 +2081,7 @@ function queue(){
  }
  const g=filters;
  $('.replies').append($('#clear'));
- let list=db.items.filter(p=>matches(p,filter)&&matches(p,g.status)&&(!g.account||g.account==p.shop)&&(!g.article||(p.code+' '+products[p.kind]).toLowerCase().includes(g.article.trim().toLowerCase()))&&(!g.ozon_id||[p.sku,p.sku+2500000].some(x=>String(x).includes(g.ozon_id.trim())))&&(!g.final_status||p.stage===g.final_status)&&(!g.next_action||p.stage===g.next_action)&&(!g.manager_decision||p.decision?.value===g.manager_decision)&&(!g.photo_status||(p.count===4?'ok':'missing')===g.photo_status)&&g.internal_dimensions_status!=='missing'&&(!g.only_unreviewed||!p.decision));
- if(order)list.sort((a,b)=>order===2?Number(b.stage==='refusal')-Number(a.stage==='refusal'):order*(Math.abs(diff(b))-Math.abs(diff(a))));
+ const list=queueItems();
  $('#clear').hidden=!(order||filter||Object.values(g).some(Boolean));
  document.querySelectorAll('.counter').forEach(el=>el.dataset.a==='filter-'+filter?el.setAttribute('aria-current','true'):el.removeAttribute('aria-current'));
  $('#rows').innerHTML=list.length?fill('table',{total:list.length,rows:list.map(p=>fill('row',values(p))).join('')}):'<p class="empty-state">По выбранным фильтрам товаров нет.</p>';
@@ -2130,6 +2142,9 @@ function card(p){
  v.edit=p.badScale||p.packet||p.auto?'':button('edit','Изменить замеры склада');
  v.events=historyTable([p]);
  main.innerHTML=fill('card',v);
+ if(!neighbor(1))for(const a of main.querySelectorAll('.nav9 [data-a="prev"],.nav9 [data-a="next"]')){
+  a.removeAttribute('href');a.setAttribute('role','link');a.setAttribute('aria-disabled','true')
+ }
  if(!v.comment) $('.decision-comment')?.remove();
 
 }
@@ -2269,7 +2284,7 @@ function run(a){
  if(/^v\d$/.test(a)){changeView(+a.slice(1));return}
  if(/^go\d+$/.test(a)){go(+a.slice(2));return}
  if(a==='back'){go(0);return}
- if(a==='next'||a==='prev'){go((active+(a==='next'?0:6))%8+1);return}
+ if(a==='next'||a==='prev'){const target=neighbor(a==='next'?1:-1);if(target)go(target.id);return}
  if(a==='clear'){changeView(view);return}
  if(a.startsWith('filter-')){filter=filter===a.slice(7)||a==='filter-total'?'':a.slice(7);queue();return}
  if(a==='export'){
